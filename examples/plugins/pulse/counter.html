@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<p>Count <strong id="n">0</strong> <button id="b">Add one</button></p>
+<script>
+let n = 0;
+const draw = () => { document.getElementById("n").textContent = n; };
+document.getElementById("b").onclick = () => { n++; card.set({ n }); draw(); };
+card.onData((d) => { n = d.n || 0; draw(); });
+card.get().then((d) => { n = d.n || 0; draw(); });
+</script>

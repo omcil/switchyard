@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<h1>Pulse</h1>
+<p id="n">Counting</p>
+<p><button id="add">Make a note</button> <button id="tell">Notify me</button></p>
+<p id="out"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const out = (t) => { $("out").textContent = t; };
+const count = async () => {
+  const [l, c] = await Promise.all([card.call("notes.list"), card.call("config")]);
+  $("n").textContent = l.length + " notes. The goal is " + (c?.goal || 5) + " a week.";
+};
+$("add").onclick = () => card.call("notes.create", { title: "From Pulse", text: "Made by a plugin." }).then((p) => (out("Made " + p), count()), (e) => out(e.message));
+$("tell").onclick = () => card.call("notify", { title: "Pulse", text: "Hello from a plugin" }).then(() => out("Sent"), (e) => out(e.message));
+count().catch((e) => { $("n").textContent = e.message; });
+</script>

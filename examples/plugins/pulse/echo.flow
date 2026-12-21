@@ -1,0 +1,5 @@
+{ "v": 1, "nodes": [
+  { "id": "in", "type": "input", "title": "Input", "text": "Hello", "x": 60, "y": 80 },
+  { "id": "wait", "type": "delay", "title": "Wait", "seconds": 1, "x": 340, "y": 80 },
+  { "id": "out", "type": "output", "title": "Output", "text": "{{input}} from Pulse on {{date}}", "x": 620, "y": 80 }
+], "edges": [ { "id": "a", "from": "in", "to": "wait", "when": "always" }, { "id": "b", "from": "wait", "to": "out", "when": "always" } ] }

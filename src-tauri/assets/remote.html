@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<title>Switchyard</title>
+<style>
+:root { --bg: #17201d; --panel: #1d2825; --raise: #24312d; --line: #32413c; --fg: #e9efe9; --muted: #93a39b; --accent: #f2a65a; --on: #17201d; --good: #7cc4a4; --bad: #e5786d }
+@media (prefers-color-scheme: light) { :root { --bg: #e9efe9; --panel: #f4f7f3; --raise: #fff; --line: #cdd8d0; --fg: #17201d; --muted: #5b6a63; --accent: #a9580f; --on: #fff; --good: #2f7d5b; --bad: #b3402f } }
+* { box-sizing: border-box } [hidden] { display: none !important } body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; height: 100dvh; display: flex; flex-direction: column }
+button, input, textarea, select { font: inherit; color: inherit } button { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-height: 44px }
+.main { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600 } :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+input, textarea, select { background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0 } small { color: var(--muted) } p { margin: 0 }
+header { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid var(--line); min-height: 60px } header h1 { font-size: 18px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } header button { border: 0; padding: 8px 10px }
+main { flex: 1; overflow: auto; padding: 14px; overscroll-behavior: contain } form.foot { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: end } form.foot textarea { resize: none; max-height: 40dvh }
+.row { display: flex; width: 100%; gap: 12px; align-items: center; text-align: start; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 4px } .row div { flex: 1; min-width: 0 } .row b, .row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
+.lamp { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none } .running { background: var(--good); border-color: var(--good); animation: l 1.6s infinite } .waiting { background: var(--accent); border-color: var(--accent) } .error { background: var(--bad); border-color: var(--bad); border-radius: 2px } @keyframes l { 50% { opacity: .35 } } @media (prefers-reduced-motion: reduce) { .running { animation: none } }
+.msg { margin: 0 0 18px; white-space: pre-wrap; overflow-wrap: anywhere } .msg.user { background: var(--raise); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 8px 13px; margin-inline-start: 14% } .msg.event { color: var(--muted); font-size: 14px; text-align: center } .msg code { font-size: 14px; background: var(--raise); border-radius: 4px; padding: 1px 4px } .msg pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; white-space: pre; font-size: 13px; margin: 8px 0 }
+.ask { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; overflow-wrap: anywhere } .ask pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30dvh; overflow: auto; font-size: 14px } .acts { display: flex; gap: 8px } .acts button { flex: 1 } fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px } label { display: flex; gap: 10px; align-items: baseline; min-height: 32px } label input { width: auto }
+.mid { display: grid; gap: 14px; max-width: 420px; margin: 8dvh auto 0; padding: 0 6px } .bad { color: var(--bad) } #off { background: var(--bad); color: #fff; text-align: center; padding: 4px } h2 { font-size: 15px; margin: 18px 0 4px; color: var(--muted); font-weight: 500 }
+</style>
+</head>
+<body>
+<div id="off" role="status" hidden>No connection to the computer</div>
+<header id="head"></header>
+<main id="main"></main>
+<form class="foot" id="foot" hidden><textarea id="text" rows="1" dir="auto" aria-label="Message"></textarea><button class="main" id="send">Send</button></form>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (t, p, ...c) => { const { aria, ...r } = p || {}; const e = Object.assign(document.createElement(t), r); if (aria) e.setAttribute("aria-label", aria); e.append(...c.filter((x) => x != null && x !== false)); return e; };
+let token = localStorage.getItem("token") || "", view = "", live = 0, stay = true;
+const api = async (path, body, signal) => {
+  const r = await fetch("/api/" + path, { method: "POST", body: JSON.stringify(body || {}), headers: { authorization: "Bearer " + token }, signal });
+  const v = await r.json();
+  if (r.status === 401) { localStorage.removeItem("token"); token = ""; pairing("This phone has no access any more. Pair it again."); throw new Error("stop"); }
+  if (!r.ok) throw new Error(v.error || "That did not work");
+  return v;
+};
+const act = (f) => async (e) => { if (e?.preventDefault) e.preventDefault(); try { await f(e); } catch (x) { if (x.message !== "stop") alert(x.message); } };
+const name = (p) => p.split("/").pop().replace(/\.[^.]+$/, "");
+const head = (t, back, ...more) => $("head").replaceChildren(...[back && el("button", { textContent: "‹ Back", onclick: () => { location.hash = ""; } }), el("h1", { textContent: t, dir: "auto" }), ...more].filter(Boolean));
+// A small, safe reader: code blocks and inline code; everything else stays text.
+const text = (t) => t.split(/(```[\s\S]*?(?:```|$))/).flatMap((x) => x.startsWith("```") ? [el("pre", { textContent: x.replace(/^```[^\n]*\n?/, "").replace(/```$/, "") })] : x.split(/(`[^`\n]+`)/).map((y) => y.length > 2 && y.startsWith("`") && y.endsWith("`") ? el("code", { textContent: y.slice(1, -1) }) : y));
+// Waits for news from the computer, for as long as this view is open.
+const follow = async (path, body, draw) => {
+  const me = ++live; let since = 0, wait = 500;
+  while (me === live) {
+    try {
+      const v = await api(path, { ...body, since }); if (me !== live) return;
+      $("off").hidden = true; wait = 500;
+      if (v.rev !== since || !since) draw(v);
+      since = v.rev;
+    } catch (x) {
+      if (x.message === "stop" || me !== live) return;
+      if (x instanceof TypeError || x instanceof SyntaxError) $("off").hidden = false; else { $("main").replaceChildren(el("p", { className: "bad", textContent: x.message })); return; }
+      await new Promise((r) => setTimeout(r, wait)); wait = Math.min(wait * 2, 15000);
+    }
+  }
+};
+function pairing(why) {
+  live++; $("foot").hidden = true; head("Switchyard");
+  const code = el("input", { required: true, autocapitalize: "characters", autocomplete: "off", aria: "Code", value: (location.hash.match(/pair=([0-9A-F]+)/i) || [])[1] || "" });
+  const who = el("input", { required: true, maxLength: 40, aria: "Name of this phone", value: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Phone" });
+  const note = el("p", { className: why ? "bad" : "", textContent: why || "Type the code that the computer shows." });
+  const go = el("button", { className: "main", textContent: "Connect" });
+  $("main").replaceChildren(el("form", { className: "mid", onsubmit: async (e) => {
+    e.preventDefault(); go.disabled = true; note.className = ""; note.textContent = "Now allow this phone on the computer.";
+    try { token = (await api("pair", { code: code.value, name: who.value })).token; localStorage.setItem("token", token); history.replaceState(null, "", "/"); route(); } catch (x) { note.className = "bad"; note.textContent = x.message; go.disabled = false; }
+  } }, note, el("span", {}, "Code", code), el("span", {}, "Name of this phone", who), go));
+}
+function list() {
+  head("Chats", false, el("button", { textContent: "Note", onclick: () => { location.hash = "note"; } }), el("button", { textContent: "New chat", onclick: () => { location.hash = "new"; } }));
+  $("foot").hidden = true; $("main").replaceChildren(el("p", { textContent: "Loading" }));
+  follow("state", {}, (v) => {
+    const row = (c) => { const s = c.pending ? "waiting" : c.status !== "idle" ? c.status : c.state === "error" ? "error" : "idle"; return el("button", { className: "row", onclick: () => { location.hash = "c=" + encodeURIComponent(c.p); } }, el("i", { className: "lamp " + s }), el("div", {}, el("b", { textContent: name(c.p), dir: "auto" }), el("small", { textContent: s === "waiting" ? "Needs you" : c.peek || "", dir: "auto" }))); };
+    $("main").replaceChildren(...v.approvals.map((a) => el("div", { className: "ask" }, el("b", { textContent: a.title, dir: "auto" }), el("pre", { textContent: a.text || "", dir: "auto" }), el("div", { className: "acts" }, el("button", { textContent: "Reject", onclick: act(() => api("approve", { flow: a.flow, node: a.node, ok: false })) }), el("button", { className: "main", textContent: "Approve", onclick: act(() => api("approve", { flow: a.flow, node: a.node, ok: true })) })))), ...v.chats.map(row), v.chats.length ? "" : el("p", { textContent: "No chats yet." }), ...(v.inbox?.length ? [el("h2", { textContent: "Inbox" }), ...v.inbox.slice(0, 12).map((n) => el("div", { className: "row" }, el("div", {}, el("b", { textContent: n.title, dir: "auto" }), el("small", { textContent: n.text || "", dir: "auto" }))))] : []));
+  });
+}
+const request = (p, r) => {
+  const send = (x) => act(() => api("answer", { p, id: r.id, ...x() }));
+  if (r.kind !== "question") {
+    const why = el("input", { placeholder: "Say why not (optional)", aria: "Reason", dir: "auto" });
+    return el("div", { className: "ask" }, r.name && el("small", { textContent: r.name + " asks", dir: "auto" }), el("b", { textContent: r.title, dir: "auto" }), r.detail && el("pre", { textContent: r.detail, dir: "auto" }), why, el("div", { className: "acts" }, el("button", { textContent: r.kind === "plan" ? "Keep planning" : "Deny", onclick: send(() => ({ ok: false, text: why.value })) }), el("button", { className: "main", textContent: r.kind === "plan" ? "Approve" : "Allow once", onclick: send(() => ({ ok: true })) })));
+  }
+  const ans = {};
+  return el("form", { className: "ask", onsubmit: send(() => ({ ok: true, answers: ans })) }, r.name && el("small", { textContent: r.name + " asks", dir: "auto" }), ...(r.questions || []).map((q, i) => el("fieldset", {}, el("b", { textContent: q.question, dir: "auto" }), ...(q.options || []).map((o) => el("label", {}, el("input", { type: q.multiSelect ? "checkbox" : "radio", name: "q" + i, onchange: (e) => { const s = new Set((ans[q.question] || "").split(", ").filter(Boolean)); if (!q.multiSelect) s.clear(); e.target.checked ? s.add(o.label) : s.delete(o.label); ans[q.question] = [...s].join(", "); } }), el("span", { textContent: o.label, dir: "auto" }))), el("input", { placeholder: "Or your own answer", aria: "Your own answer", dir: "auto", oninput: (e) => { ans[q.question] = e.target.value; } }))), el("button", { className: "main", textContent: "Answer" }));
+};
+function chat(p) {
+  head(name(p), true); $("main").replaceChildren(); stay = true; let asked = "", asks = [];
+  $("foot").hidden = false; $("foot").onsubmit = act(async () => { const t = $("text").value.trim(); if (!t) return; await api("send", { p, text: t }); $("text").value = ""; stay = true; });
+  follow("chat", { p }, (v) => {
+    const busy = v.status !== "idle";
+    head(v.title, true, busy && el("button", { textContent: "Stop", className: "bad", onclick: act(() => api("stop", { p })) }));
+    const id = (v.pending || []).map((r) => r.id).join(); // Keeps half-typed answers.
+    if (id !== asked) { asked = id; asks = (v.pending || []).map((r) => request(p, r)); }
+    $("main").replaceChildren(...v.messages.map((m) => el("div", { className: "msg " + m.role, dir: "auto" }, m.name && m.role !== "event" ? el("b", { textContent: m.name + "\n", dir: "auto" }) : "", ...text(m.text || ""), m.tools ? el("small", { textContent: (m.text ? "\n" : "") + m.tools + (m.tools === 1 ? " step" : " steps") + (m.files?.length ? ", changed " + m.files.length + (m.files.length === 1 ? " file" : " files") : "") }) : null, m.error ? el("span", { className: "bad", textContent: "\n" + m.error }) : null)), v.now ? el("div", { className: "msg", dir: "auto" }, ...text(v.now)) : "", busy && !asks.length ? el("p", {}, el("i", { className: "lamp running", style: "display:inline-block;margin-inline-end:8px" }), v.status === "queued" ? "Waiting for a free place" : "Working") : "", ...asks);
+    const full = v.mode === "full"; $("send").disabled = full; $("text").placeholder = full ? "This chat has full access, so it only takes messages on the computer" : "Message";
+    if (stay) $("main").scrollTop = 1e9;
+  });
+}
+async function fresh() {
+  live++; head("New chat", true); $("foot").hidden = true;
+  const t = el("textarea", { rows: 6, required: true, dir: "auto", aria: "Message", placeholder: "What should the agent do?" }), s = el("select", { aria: "Provider" }, el("option", { value: "", textContent: "Usual provider" }));
+  $("main").replaceChildren(el("form", { className: "mid", style: "margin-top:0", onsubmit: act(async () => { const r = await api("new", { text: t.value, provider: s.value }); location.hash = "c=" + encodeURIComponent(r.p); }) }, t, s, el("button", { className: "main", textContent: "Send" })));
+  t.focus(); try { s.append(...(await api("providers")).map((p) => el("option", { value: p.id, textContent: p.name }))); } catch {}
+}
+function note() {
+  live++; head("New note", true); $("foot").hidden = true;
+  const n = el("input", { required: true, dir: "auto", placeholder: "Title", aria: "Title" }), t = el("textarea", { rows: 8, dir: "auto", placeholder: "Text", aria: "Text" });
+  $("main").replaceChildren(el("form", { className: "mid", style: "margin-top:0", onsubmit: act(async () => { await api("note", { title: n.value, text: t.value }); location.hash = ""; }) }, n, t, el("button", { className: "main", textContent: "Save" })));
+}
+const route = () => { if (!token) return pairing(); const h = location.hash.slice(1); h.startsWith("c=") ? chat(decodeURIComponent(h.slice(2))) : h === "new" ? fresh() : h === "note" ? note() : list(); };
+$("main").onscroll = () => { const m = $("main"); stay = m.scrollHeight - m.scrollTop - m.clientHeight < 80; };
+$("text").oninput = (e) => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + 2 + "px"; };
+onhashchange = route; if (location.hash.startsWith("#pair=")) token = ""; route();
+</script>
+</body>
+</html>

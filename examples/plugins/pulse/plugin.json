@@ -1,0 +1,12 @@
+{
+  "id": "pulse",
+  "name": "Pulse",
+  "version": "1.0.0",
+  "about": "A sample plugin: a page that counts your notes, a card, a workflow, a skin and a skill.",
+  "permissions": ["notes:read", "notes:write", "notify"],
+  "settings": [{ "id": "goal", "label": "Notes a week", "default": "5", "options": ["3", "5", "10"] }],
+  "tabs": [{ "name": "Pulse", "file": "tab.html" }],
+  "cards": [{ "name": "Pulse counter", "file": "counter.html" }],
+  "workflows": [{ "name": "Pulse echo", "file": "echo.flow" }],
+  "skins": [{ "name": "Dusk", "colors": { "dark": { "bg": "#1b1826", "panel": "#221e30", "raise": "#2c273d", "line": "#3e3754", "fg": "#ece9f5", "muted": "#9d95b5" }, "light": { "bg": "#e9e6f2", "panel": "#f5f3fa", "raise": "#ffffff", "line": "#cfc8e0", "fg": "#1d1830", "muted": "#645b7d" } } }]
+}

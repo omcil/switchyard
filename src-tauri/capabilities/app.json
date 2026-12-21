@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app",
+  "description": "The app's own windows. Web page windows are not listed, so they get nothing.",
+  "windows": ["main", "win-*"],
+  "permissions": ["allow-rpc", "core:event:allow-listen", "core:event:allow-unlisten"]
+}
